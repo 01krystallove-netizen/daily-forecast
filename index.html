@@ -195,6 +195,10 @@ textarea{resize:vertical;min-height:60px}
 .trendhead{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
 .trendhead h2{margin:0}
 #trendMetric{flex-wrap:wrap}
+.rangesel{width:auto;max-width:100%;border-radius:999px;padding:6px 12px;font-size:13px;font-weight:600}
+.expect{border-left:3px solid var(--z,var(--accent));background:var(--zb,var(--surface-2));border-radius:0 10px 10px 0;padding:12px 14px;margin:-2px 0 16px;font-size:14px}
+.expect .tag{margin-bottom:4px}
+.expect p+p{margin-top:6px}
 .phasechips{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:8px;margin-top:12px}
 .phasechips div{background:var(--surface-2);border-top:3px solid var(--c);padding:8px 10px;font-size:12px;color:var(--muted)}
 .phasechips div.fc{border-top-style:dashed}
@@ -317,6 +321,7 @@ footer{margin-top:28px;font-size:12px;color:var(--muted);text-align:center}
             <div><label for="f-date">Date</label><input type="date" id="f-date" required></div>
             <div><label for="f-time">Time</label><input type="time" id="f-time"></div>
           </div>
+          <div class="expect" id="expect" hidden></div>
           <p class="hint">Fill in only what you have right now. Anything you leave blank isn't recorded.</p>
 
           <div class="fieldset-title">Body</div>
@@ -375,7 +380,6 @@ footer{margin-top:28px;font-size:12px;color:var(--muted);text-align:center}
           <p class="muted small">Tap everything that fits right now. What you pick is saved with your entry when you hit Save.</p>
           <div class="chips" id="chips"></div>
           <div id="word"></div>
-          <div class="actions" style="margin-top:10px"><button class="btn ghost" type="button" id="anotherWord">Another one</button></div>
         </section>
         <section class="card" id="entriesCard">
           <h2 id="entriesTitle">Entries</h2>
@@ -391,7 +395,11 @@ footer{margin-top:28px;font-size:12px;color:var(--muted);text-align:center}
     <div class="stack">
       <section class="card" id="trendCard">
         <div class="trendhead">
-          <h2>Last four weeks and the week ahead</h2>
+          <h2 id="trendTitle">Last four weeks and the week ahead</h2>
+          <select id="trendRange" class="rangesel" aria-label="Date range">
+            <option value="4w">Past 4 weeks + next 7 days</option>
+            <option value="60d">Past 60 days + next 30 days</option>
+          </select>
           <div class="seg" id="trendMetric" role="group" aria-label="Rating shown">
             <button data-m="score">Day score</button>
             <button data-m="energy">Energy</button>
@@ -399,6 +407,7 @@ footer{margin-top:28px;font-size:12px;color:var(--muted);text-align:center}
             <button data-m="motivation">Motivation</button>
             <button data-m="sleepQuality">Sleep quality</button>
             <button data-m="stress">Stress</button>
+            <button data-m="appetite">Appetite</button>
           </div>
         </div>
         <p class="muted small" id="trendEmpty" hidden>Day scores appear here after three days with an energy or mood rating.</p>
@@ -505,7 +514,7 @@ footer{margin-top:28px;font-size:12px;color:var(--muted);text-align:center}
       <p><strong>Accuracy</strong> is checked by replaying your history: each logged day is forecast using only the days before it, then compared to what you actually logged.</p>
 
       <h3>Several entries in one day</h3>
-      <p>Every save is its own entry, so a morning weigh-in and an evening mood check both stay on the record. For the day as a whole: ratings you give more than once are averaged; weight uses your first weigh-in of the day; hours slept uses the first value you log; training uses the hardest session you logged; the tags you pick under "Need a word?" and your notes are all kept.</p>
+      <p>Every save is its own entry, so a morning weigh-in and an evening mood check both stay on the record. For the day as a whole: ratings you give more than once are averaged; weight uses your first weigh-in of the day that's within 15% of your usual weight (blanks and zeros are skipped, so a typo or a stray lifting weight can't drag the average); hours slept uses the first value you log; training uses the hardest session you logged; the tags you pick under "Need a word?" and your notes are all kept.</p>
       <p>A day only gets a score once you've rated energy or mood. Until then (say, after a morning weigh-in and sleep rating) the forecast keeps showing for that day.</p>
 
       <h3>Sleep (from Sleeptracker)</h3>
@@ -539,6 +548,10 @@ footer{margin-top:28px;font-size:12px;color:var(--muted);text-align:center}
       <section class="card">
         <h2>Your data</h2>
         <p class="muted small" id="dataCount" style="margin-bottom:14px"></p>
+        <div class="heads" id="junkBox" style="margin-bottom:14px" hidden>
+          <p id="junkText" style="margin-bottom:8px"></p>
+          <button class="btn sm" type="button" id="junkBtn">Remove them</button>
+        </div>
         <div class="actions">
           <button class="btn" id="exportBtn">Export (JSON)</button>
           <button class="btn" id="importBtn">Import JSON or CSV</button>
@@ -602,7 +615,7 @@ const hasActivity = l => !!(l.actType || l.actMin != null || l.actDist != null |
 const SCALED_FROM_10 = ['energy','mood','motivation','sleepQuality','stress'];
 const from10 = v => { const n = parseFloat(v); return isFinite(n) ? clamp(Math.ceil(clamp(Math.round(n),1,10)/2), 1, 5) : null; };
 let storageOk = true;
-let state = { version:2, scale:5, logs:[], workouts:[], nights:[], plans:{}, periods:[], settings:{ sleepTarget:7.5, unit:'lb', liftSlots:{}, liftRange:'6m', sleepRange:'3m' }, sample:false };
+let state = { version:2, scale:5, logs:[], workouts:[], nights:[], plans:{}, periods:[], settings:{ sleepTarget:7.5, unit:'lb', liftSlots:{}, liftRange:'6m', sleepRange:'3m', trendRange:'4w' }, sample:false };
 
 // Clean anything coming from storage or an imported file so only expected shapes get in.
 function cleanLog(l){
@@ -614,7 +627,7 @@ function cleanLog(l){
     date: isDate(l.date) ? l.date : null,
     time: typeof l.time === 'string' && /^\d{2}:\d{2}$/.test(l.time) ? l.time : null,
     sleepHours: num(l.sleepHours, 0, 14),
-    weight: (w => w == null ? null : Math.round(w*10)/10)(num(l.weight, 20, 1000)),
+    weight: (w => w == null || w <= 0 ? null : Math.round(clamp(w, 20, 1000)*10)/10)((n => isFinite(n) ? n : null)(parseFloat(l.weight))),   // 0 or blank = no weigh-in
     training: ['rest','cardio','lifting'].includes(tr) ? tr : null,
     tags: (() => {   // accepts the current "tags" field and the older "symptoms" one
       const raw = [...(Array.isArray(l.tags) ? l.tags : []), ...(Array.isArray(l.symptoms) ? l.symptoms : [])];
@@ -632,7 +645,7 @@ function cleanLog(l){
   return out;
 }
 function cleanState(s){
-  const out = { version:2, scale:5, logs:[], workouts:[], nights:[], plans:{}, periods:[], settings:{ sleepTarget:7.5, unit:'lb', liftSlots:{}, liftRange:'6m', sleepRange:'3m' }, sample: !!s.sample };
+  const out = { version:2, scale:5, logs:[], workouts:[], nights:[], plans:{}, periods:[], settings:{ sleepTarget:7.5, unit:'lb', liftSlots:{}, liftRange:'6m', sleepRange:'3m', trendRange:'4w' }, sample: !!s.sample };
   let logs = Array.isArray(s.logs) ? s.logs : null;
   if (!logs && s.entries && typeof s.entries === 'object'){
     // v1 format: one entry per date. Each becomes a single entry with no time.
@@ -656,6 +669,7 @@ function cleanState(s){
   out.workouts = (Array.isArray(s.workouts) ? s.workouts : []).map(cleanWorkout).filter(Boolean);
   out.nights = (Array.isArray(s.nights) ? s.nights : []).map(cleanNight).filter(Boolean);
   if (['1m','3m','all'].includes(st.sleepRange)) out.settings.sleepRange = st.sleepRange;
+  if (TREND_RANGES[st.trendRange]) out.settings.trendRange = st.trendRange;
   return out;
 }
 function cleanWorkout(w){
@@ -690,13 +704,16 @@ let DAY = {}, SCORED = {};
 const byTime = (a,b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || ''));
 function derive(){
   deriveSleep();
+  JUNK = findWorkoutRowEntries();   // left out of everything until they're removed under Data & Settings
+  const junk = new Set(JUNK), logs = state.logs.filter(l => !junk.has(l.id));
   DAY = {};
-  [...state.logs].sort(byTime).forEach(l => (DAY[l.date] ||= { date:l.date, logs:[] }).logs.push(l));
+  [...logs].sort(byTime).forEach(l => (DAY[l.date] ||= { date:l.date, logs:[] }).logs.push(l));
+  const wRef = weightReference(logs);
   Object.values(DAY).forEach(d => {
     const L = d.logs;
     RATINGS.forEach(k => { const v = L.map(l => l[k]).filter(isNum); d[k] = v.length ? mean(v) : null; });
     d.sleepHours = trackedHours(d.date) ?? L.map(l => l.sleepHours).find(isNum) ?? null;   // tracked sleep wins over typed
-    d.weight = L.map(l => l.weight).find(isNum) ?? null;
+    d.weight = dayWeight(L, wRef);
     const tr = L.map(l => l.training).filter(Boolean);
     d.training = tr.length ? tr.reduce((a,b) => (LOAD[b] > LOAD[a] ? b : a)) : null;
     d.tags = [...new Set(L.flatMap(l => l.tags || []))];
@@ -707,6 +724,39 @@ function derive(){
   SCORED = {};
   Object.values(DAY).forEach(d => { if (d.scored) SCORED[d.date] = d; });
   deriveLifting();
+}
+
+/* ---------- weight: skip blanks, zeros, and readings that can't be body weight ---------- */
+// Reference = median of weigh-ins saved from the check-in form (they carry a time). Falls back to every
+// weigh-in if there are fewer than 3 of those. A day's weight is its first reading within ±15% of that.
+const median = a => { if (!a.length) return null; const s = [...a].sort((x,y) => x-y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m-1]+s[m])/2; };
+function weightReference(logs){
+  const valid = logs.filter(l => isNum(l.weight) && l.weight > 0);
+  const timed = valid.filter(l => l.time).sort(byTime).slice(-60).map(l => l.weight);
+  return median(timed.length >= 3 ? timed : valid.map(l => l.weight));
+}
+function dayWeight(L, ref){
+  const ws = L.map(l => l.weight).filter(w => isNum(w) && w > 0);
+  if (!ws.length) return null;
+  if (ref == null) return ws[0];
+  return ws.find(w => Math.abs(w - ref) <= ref*0.15) ?? null;
+}
+
+/* ---------- clean-up: workout set rows that were imported as check-ins ---------- */
+// A Strong file that went through the check-in CSV importer turns every set into an entry: no time, no
+// ratings, tags, note, sleep or activity, and several on one date. Entries from one import share the start
+// of their id (it's a timestamp), so a batch with 3+ of these on any single date is flagged as a whole.
+let JUNK = [];
+const isBareLog = l => !l.time && !l.tags.length && !l.note && l.sleepHours == null && !hasActivity(l) && RATINGS.every(k => l[k] == null);
+function findWorkoutRowEntries(){
+  const byBatch = {};
+  state.logs.filter(isBareLog).forEach(l => (byBatch[l.id.slice(0,5)] ||= []).push(l));
+  const out = [];
+  Object.values(byBatch).forEach(list => {
+    const perDate = {}; list.forEach(l => perDate[l.date] = (perDate[l.date]||0) + 1);
+    if (list.length >= 20 && Math.max(...Object.values(perDate)) >= 3) out.push(...list.map(l => l.id));
+  });
+  return out;
 }
 
 /* ---------- scoring ---------- */
@@ -885,81 +935,6 @@ const ZONE_WORDS = {
     'Showing up at sixty percent still counts as showing up.'
   ]
 };
-const FEELINGS = {
-  'Fatigue': [
-    'Tired is a signal, not a character trait.',
-    'Low battery is information, not a flaw. Do the smallest useful thing, then let that be enough.',
-    'An early night is one of the best training decisions you can make.',
-    'Rest now so you have something to give later.'
-  ],
-  'Brain fog': [
-    'Foggy days are for easy wins. Save big decisions for a clearer day.',
-    'Write things down and stop trusting your memory for today. That\'s a strategy, not a weakness.',
-    'One task at a time, slower than usual. It still counts.',
-    'You\'re not less capable today. You\'re working through static.'
-  ],
-  'Increased appetite': [
-    'Hunger is information, not a failure of willpower.',
-    'Your body may be asking for more fuel right now. Feeding it well is part of the plan.',
-    'Eat a real meal with some protein and move on without guilt.',
-    'One hungry day doesn\'t undo anything. Neither does one big meal.'
-  ],
-  'Depressed': [
-    'Heavy days are real. You don\'t have to fix this one, just get through it gently.',
-    'Depression lies about how permanent things are. This feeling will move.',
-    'Reach out to one person today, even with a two-word text.',
-    'If low days start stacking up, that\'s worth bringing to a doctor or therapist. You deserve support, not just endurance.'
-  ],
-  'Self-critical': [
-    'Would you say this to a friend? Then don\'t say it to yourself.',
-    'You\'re judging a whole person on one day of data.',
-    'Being hard on yourself isn\'t what got you here. Showing up is.',
-    'Criticism is louder than it is accurate. Look at what you actually did.'
-  ],
-  'Mood swings': [
-    'Big feelings passing through don\'t mean something is wrong with you.',
-    'Hormones are real. Some of today\'s weather isn\'t about your life at all.',
-    'Name it, give it room, and don\'t make big decisions from inside it.',
-    'This wave will crest and settle.'
-  ],
-  'Cramps': [
-    'Pain is a real reason to adjust. Adjusting isn\'t quitting.',
-    'Heat, gentle movement, and a lower bar today.',
-    'You don\'t owe anyone a workout through pain.',
-    'Take care of yourself the way you\'d take care of someone you love.'
-  ],
-  'Bloated': [
-    'Bloating changes how your body feels, not what it is. It passes.',
-    'The mirror and the scale are unreliable on bloated days. Judge your progress on a different one.',
-    'Comfortable clothes, water, a gentle walk. Be kind to your middle today.',
-    'This is temporary. Your progress isn\'t going anywhere.'
-  ],
-  'Happy': [
-    'Soak it in. You don\'t have to earn it or explain it.',
-    'Notice what made today good. That\'s useful data too.',
-    'Good days count. Let this one fill the tank.',
-    'Remember this one for the next heavy day.'
-  ],
-  'Calm': [
-    'This is what steady feels like. Remember it.',
-    'Calm is a good place to plan from.',
-    'Nothing to fix today. Enjoy that.',
-    'Quiet days build quiet strength.'
-  ],
-  'Proud of myself': [
-    'Good. Notice it. Let it count.',
-    'Write down what went right today so you can find it again.',
-    'This feeling is data too. Remember what led to it.',
-    'You did that. Keep the receipt.'
-  ],
-  'Unmotivated': [
-    'Motivation usually shows up after you start, not before. Try five minutes.',
-    'Lower the bar until it\'s easy to step over.',
-    'You don\'t have to want to. You just have to begin, and you\'re allowed to stop.',
-    'Rest is a training input too. If today is a rest day, that\'s still the plan.'
-  ]
-};
-
 /* ---------- navigation ---------- */
 const PAGES = ['forecast','checkin','trends','how','data'];
 let page = 'forecast';
@@ -1006,7 +981,7 @@ function renderRatings(){
   }).join('');
 }
 // The "Need a word?" pills double as the entry's tags: sync them to whatever the form holds.
-function renderSymptomChips(){ wordIdx = 0; renderChips(); renderWord(); }
+function renderSymptomChips(){ renderChips(); renderWord(); }
 function resetForm(date){
   editingId = null;
   $('#f-date').value = date || todayStr();
@@ -1084,6 +1059,7 @@ function logSummary(l){
   return { line1: bits.join(' · '), line2: [...r, ...(tr ? [tr] : [])].join(' · '), line3: hasActivity(l) ? activityText(l) : '' };
 }
 function renderEntries(){
+  renderExpect();
   const date = $('#f-date').value || todayStr();
   const d = DAY[date];
   $('#entriesTitle').textContent = `Entries · ${date === todayStr() ? 'Today, ' : ''}${fmtShort(date)}`;
@@ -1194,32 +1170,49 @@ function renderForecast(){
 }
 
 /* ---------- trends: one rating at a time over cycle-phase bands, plus the week ahead ---------- */
-const TREND_METRICS = { score:'Day score', energy:'Energy', mood:'Mood', motivation:'Motivation', sleepQuality:'Sleep quality', stress:'Stress' };
+const TREND_METRICS = { score:'Day score', energy:'Energy', mood:'Mood', motivation:'Motivation', sleepQuality:'Sleep quality', stress:'Stress', appetite:'Appetite' };
+const TREND_RANGES = {
+  '4w':  { past:28, ahead:7,  title:'Last four weeks and the week ahead', aheadLabel:'Next 7 days' },
+  '60d': { past:60, ahead:30, title:'Last 60 days and the month ahead',   aheadLabel:'Next 30 days' }
+};
 const PHASE_SHORT = { menstrual:'Period', follicular:'Follicular', ovulatory:'Ovulation', luteal:'Luteal', premenstrual:'Premenstrual' };
 const PHASE_ORDER = ['menstrual','follicular','ovulatory','luteal','premenstrual'];
 let trendMetric = 'score';
 
 // Forecast for a single 1–5 rating: your 4-week average, shifted by how that rating usually runs in
 // the projected cycle phase (shrunk toward zero until there are enough days in that phase).
+function phaseShift(k, phase, before){
+  const all = Object.values(DAY).filter(x => isNum(x[k]) && x.date < before);
+  const inPh = all.filter(x => { const ci = cycleInfo(x.date); return ci && ci.phase === phase; });
+  if (!inPh.length || all.length < 10) return { shift:0, n:inPh.length };
+  const n = inPh.length;
+  return { shift: (mean(inPh.map(x => x[k])) - mean(all.map(x => x[k]))) * n/(n+5), n };
+}
 function ratingForecast(k, d, usual, sdv){
-  const c = cycleInfo(d); let shift = 0;
-  if (c){
-    const all = Object.values(DAY).filter(x => isNum(x[k]) && x.date < todayStr());
-    const inPh = all.filter(x => { const ci = cycleInfo(x.date); return ci && ci.phase === c.phase; });
-    if (inPh.length && all.length >= 10){
-      const n = inPh.length;
-      shift = (mean(inPh.map(x => x[k])) - mean(all.map(x => x[k]))) * n/(n+5);
-    }
-  }
+  const c = cycleInfo(d);
+  const shift = c ? phaseShift(k, c.phase, todayStr()).shift : 0;
   const ahead = diffDays(todayStr(), d);
-  return { value: clamp(usual + shift, 1, 5), band: Math.max(0.35, sdv*0.8) + ahead*0.05 };
+  return { value: clamp(usual + shift, 1, 5), band: Math.min(1.25, Math.max(0.35, sdv*0.8) + ahead*0.05) };
+}
+// Day-score forecast for any number of days ahead (the outlook cards only need 7).
+function scoreForecastDays(model, n){
+  const t = todayStr(), out = [];
+  for (let i=0; i<n; i++){
+    const d = addDays(t, i); if (SCORED[d]) continue;   // already logged: it shows as logged
+    const f = model.forecast(d), band = Math.min(f.band, 25);
+    out.push({ d, v:f.score, lo:clamp(f.score-band,0,100), hi:clamp(f.score+band,0,100) });
+  }
+  return out;
 }
 
 function renderChart(model){
   $$('#trendMetric button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.m === trendMetric)));
+  const rg = TREND_RANGES[state.settings.trendRange] || TREND_RANGES['4w'];
+  $('#trendRange').value = state.settings.trendRange in TREND_RANGES ? state.settings.trendRange : '4w';
+  $('#trendTitle').textContent = rg.title;
   const t = todayStr();
-  const start = addDays(t, -27), end = addDays(t, 6);
-  const total = diffDays(start, end) + 1;                       // 35 day-columns
+  const start = addDays(t, -(rg.past-1)), end = addDays(t, rg.ahead-1);
+  const total = diffDays(start, end) + 1;
   const isScore = trendMetric === 'score';
   const lo = isScore ? 0 : 1, hi = isScore ? 100 : 5, ticks = isScore ? [0,25,50,75,100] : [1,2,3,4,5];
   const fmtV = v => isScore ? String(Math.round(v)) : v.toFixed(1);
@@ -1227,6 +1220,7 @@ function renderChart(model){
   const narrow = W < 600;
   const L = 36, Rr = 10, T = 28, PB = 214, H = 258;
   const cw = (W-L-Rr)/total;
+  const dense = cw < 9;                                     // 90-day view on a phone: smaller dots
   const col = d => diffDays(start, d);
   const X = d => L + (col(d)+0.5)*cw;
   const Y = v => T + (1 - (v-lo)/(hi-lo))*(PB-T);
@@ -1236,24 +1230,25 @@ function renderChart(model){
     if (isScore) return SCORED[d] ? readiness(SCORED[d]) : null;
     const e = DAY[d]; return e && isNum(e[trendMetric]) ? e[trendMetric] : null;
   };
-  const past = []; for (let i=0; i<28; i++){ const d = addDays(start, i), v = valOn(d); if (v != null) past.push({ d, v }); }
+  const past = []; for (let i=0; i<rg.past; i++){ const d = addDays(start, i), v = valOn(d); if (v != null) past.push({ d, v }); }
+  const last28 = past.filter(p => diffDays(p.d, t) < 28);   // "your usual" is always the 4-week average
 
-  // usual line + week-ahead forecast
+  // usual line + forecast
   let usual = null, fc = [];
   if (isScore && model){
     usual = model.base;
-    fc = outlookDays(model).filter(x => !x.logged).map(x => ({ d:x.date, v:x.score, lo:clamp(x.score-x.band,0,100), hi:clamp(x.score+x.band,0,100) }));
-  } else if (!isScore && past.length >= 3){
-    usual = mean(past.map(p => p.v));
-    const sdv = Math.sqrt(mean(past.map(p => (p.v-usual)**2)));
-    for (let i=0; i<7; i++){
+    fc = scoreForecastDays(model, rg.ahead);
+  } else if (!isScore && last28.length >= 3){
+    usual = mean(last28.map(p => p.v));
+    const sdv = Math.sqrt(mean(last28.map(p => (p.v-usual)**2)));
+    for (let i=0; i<rg.ahead; i++){
       const d = addDays(t, i); if (valOn(d) != null) continue;   // today already logged: it shows as logged
       const f = ratingForecast(trendMetric, d, usual, sdv);
       fc.push({ d, v:f.value, lo:clamp(f.value-f.band,1,5), hi:clamp(f.value+f.band,1,5) });
     }
   }
 
-  let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${TREND_METRICS[trendMetric]} over the last four weeks with cycle phases shaded, and the forecast for the next seven days">`;
+  let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${TREND_METRICS[trendMetric]} over the last ${rg.past} days with cycle phases shaded, and the forecast for the next ${rg.ahead} days">`;
 
   // phase bands: contiguous runs of the same phase; lighter when estimated
   const runs = [];
@@ -1274,7 +1269,7 @@ function renderChart(model){
   labelRuns.forEach(r => {
     if (!r.ph) return;
     const x = L + r.s*cw, w = r.n*cw, name = PHASE_SHORT[r.ph];
-    const label = name.length <= w/6.4 ? name : (!narrow && r.n >= 3 ? name.slice(0,4) + '.' : '');
+    const label = name.length <= w/6.4 ? name : (w >= 30 ? name.slice(0,3) + '.' : '');
     if (label) svg += `<text x="${x + w/2}" y="${T-10}" text-anchor="middle" font-size="11" fill="${r.est ? 'var(--muted)' : 'var(--ink)'}">${label}</text>`;
   });
 
@@ -1300,33 +1295,39 @@ function renderChart(model){
     svg += `<polygon points="${[...a, ...top, ...bot, ...a].join(' ')}" fill="var(--accent)" opacity=".16"/>`;
     const line = [...(anchor ? [anchor] : []), ...fc.map(f => ({ d:f.d, v:f.v }))];
     if (line.length > 1) svg += `<polyline fill="none" stroke="var(--accent)" stroke-width="2" stroke-dasharray="5 4" stroke-linejoin="round" stroke-linecap="round" points="${line.map(p => `${X(p.d)},${Y(p.v)}`).join(' ')}"/>`;
-    fc.forEach(f => svg += `<circle cx="${X(f.d)}" cy="${Y(f.v)}" r="3.5" fill="var(--surface)" stroke="var(--accent)" stroke-width="2"><title>${fmtShort(f.d)} forecast: ${fmtV(f.v)} (likely ${fmtV(f.lo)}–${fmtV(f.hi)})</title></circle>`);
+    fc.forEach(f => svg += `<circle cx="${X(f.d)}" cy="${Y(f.v)}" r="${dense ? 2.2 : 3.5}" fill="var(--surface)" stroke="var(--accent)" stroke-width="${dense ? 1.5 : 2}"><title>${fmtShort(f.d)} forecast: ${fmtV(f.v)} (likely ${fmtV(f.lo)}–${fmtV(f.hi)})</title></circle>`);
   }
 
   // logged line
   if (past.length){
-    if (past.length > 1) svg += `<polyline fill="none" stroke="var(--ink)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="${past.map(p => `${X(p.d)},${Y(p.v)}`).join(' ')}"/>`;
+    if (past.length > 1) svg += `<polyline fill="none" stroke="var(--ink)" stroke-width="${dense ? 1.5 : 2}" stroke-linejoin="round" stroke-linecap="round" points="${past.map(p => `${X(p.d)},${Y(p.v)}`).join(' ')}"/>`;
     past.forEach((p, i) => { const lastOne = i === past.length-1;
-      svg += `<circle cx="${X(p.d)}" cy="${Y(p.v)}" r="${lastOne ? 5 : 2.5}" fill="var(--ink)" ${lastOne ? 'stroke="var(--surface)" stroke-width="2"' : ''}><title>${fmtShort(p.d)}: ${fmtV(p.v)}</title></circle>`; });
+      svg += `<circle cx="${X(p.d)}" cy="${Y(p.v)}" r="${lastOne ? 5 : dense ? 1.6 : 2.5}" fill="var(--ink)" ${lastOne ? 'stroke="var(--surface)" stroke-width="2"' : ''}><title>${fmtShort(p.d)}: ${fmtV(p.v)}</title></circle>`; });
   }
 
-  // x labels
+  // x labels: past dates, then Today, then the forecast span
   const XL = PB + 16;
-  for (let i=0; i<28; i+=(narrow ? 14 : 7)) svg += `<text x="${X(addDays(start,i))}" y="${XL}" text-anchor="middle" font-size="11" fill="var(--muted)">${fmtShort(addDays(start,i))}</text>`;
+  const stepDays = rg.past <= 28 ? (narrow ? 14 : 7) : (narrow ? 30 : 14);
+  for (let i=0; i<rg.past; i+=stepDays){ if (rg.past - i < stepDays*0.6) break;   // keep clear of the Today label
+    svg += `<text x="${X(addDays(start,i))}" y="${XL}" text-anchor="middle" font-size="11" fill="var(--muted)">${fmtShort(addDays(start,i))}</text>`; }
   svg += `<text x="${X(t)}" y="${XL}" text-anchor="middle" font-size="11" fill="var(--ink)">Today</text>`;
-  svg += `<text x="${(tx + W - Rr)/2}" y="${XL + 18}" text-anchor="middle" font-size="11" fill="var(--ink)">Next 7 days</text>`;
+  if (rg.ahead > 7) svg += `<text x="${X(end)}" y="${XL}" text-anchor="end" font-size="11" fill="var(--muted)">${fmtShort(end)}</text>`;
+  svg += `<text x="${(tx + W - Rr)/2}" y="${XL + 18}" text-anchor="middle" font-size="11" fill="var(--ink)">${rg.aheadLabel}</text>`;
   svg += `</svg>`;
   $('#chart').innerHTML = svg;
 
   // note under the legend
   $('#trendNote').textContent = trendMetric === 'stress' ? 'Stress: lower is better.'
-    : !isScore && !fc.length && past.length < 3 ? `Log ${TREND_METRICS[trendMetric].toLowerCase()} on at least 3 days to see a forecast.` : '';
+    : trendMetric === 'appetite' ? 'Appetite: neither direction is better. Higher means hungrier. It\'s tracked, not scored.'
+    : !isScore && !fc.length && last28.length < 3 ? `Log ${TREND_METRICS[trendMetric].toLowerCase()} on at least 3 days in the last four weeks to see a forecast.`
+    : rg.ahead > 7 ? 'Further out, the forecast leans mostly on your cycle phase and weekday patterns, so treat the later weeks as a rough guide.' : '';
+  if (dense) $('#trendNote').textContent += `${$('#trendNote').textContent ? ' ' : ''}Phase colors match the tiles below.`;
 
-  // phase averages for the last four weeks, plus the week ahead
+  // phase averages over the range shown, plus the forecast period
   const byPh = {};
   past.forEach(p => { const c = cycleInfo(p.d); if (c) (byPh[c.phase] ||= []).push(p.v); });
   let chips = PHASE_ORDER.filter(k => byPh[k]).map(k => `<div style="--c:var(--ph-${k})">${PHASE_SHORT[k]}<b>${fmtV(mean(byPh[k]))}</b>avg, ${byPh[k].length} ${byPh[k].length === 1 ? 'day' : 'days'}</div>`).join('');
-  if (fc.length) chips += `<div class="fc" style="--c:var(--accent)">Next 7 days<b>${fmtV(mean(fc.map(f => f.v)))}</b>forecast avg</div>`;
+  if (fc.length) chips += `<div class="fc" style="--c:var(--accent)">${rg.aheadLabel}<b>${fmtV(mean(fc.map(f => f.v)))}</b>forecast avg</div>`;
   $('#phaseChips').innerHTML = chips;
 }
 
@@ -1412,12 +1413,12 @@ const fmtVol = kg => { const v = toUnit(kg); return v >= 10000 ? `${(v/1000).toF
 const weekStart = d => { const x = parse(d); const dow = (x.getDay()+6)%7; x.setDate(x.getDate()-dow); return toStr(x); };  // Monday
 
 function importStrong(text){
-  const lines = text.split(/\r?\n/).filter(l => l.trim());
+  const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/).filter(l => l.trim());
   const delim = (lines[0].match(/;/g)||[]).length > (lines[0].match(/,/g)||[]).length ? ';' : ',';
   const head = parseCSVLine(lines[0], delim).map(h => h.trim());
   const col = re => head.findIndex(h => re.test(h));
-  const ix = { num:col(/^workout #$/i), date:col(/^date$/i), name:col(/^workout name$/i), dur:col(/^duration/i), ex:col(/^exercise name$/i),
-               order:col(/^set order$/i), weight:col(/^weight/i), reps:col(/^reps$/i) };
+  const ix = { num:col(/^workout #$/i), date:col(/^date$/i), name:col(/^workout name$/i), dur:col(/^duration/i), ex:col(/^exercise( name)?$/i),
+               order:col(/^set( order| #)?$/i), weight:col(/^weight/i), reps:col(/^reps$/i) };
   if (ix.date < 0 || ix.ex < 0 || ix.order < 0 || ix.weight < 0 || ix.reps < 0) throw new Error('This doesn\'t look like a Strong export.');
   const inLb = /lb/i.test(head[ix.weight]);
   const durText = head[ix.dur] || '';
@@ -1945,7 +1946,8 @@ function renderWeight(){
   const c = cycleInfo(last.d);
   const cycleNote = c && (c.phase === 'premenstrual' || c.phase === 'menstrual')
     ? ` You're in the ${c.phase === 'premenstrual' ? 'premenstrual' : 'period'} part of your cycle, when water retention commonly pushes the scale up for a few days.` : '';
-  $('#weightNote').innerHTML = `Daily weight moves with water, salt, carbs, training soreness, and your cycle. A ${f(swing)} ${u} swing over two weeks is ordinary. The 7-day average is the number that tells you anything.${cycleNote}`;
+  const junkNote = JUNK.length ? ` <a href="#data">${JUNK.length.toLocaleString()} imported workout-set entries</a> are being left out of this and every other calculation; you can remove them under Data &amp; Settings.` : '';
+  $('#weightNote').innerHTML = `Daily weight moves with water, salt, carbs, training soreness, and your cycle. A ${f(swing)} ${u} swing over two weeks is ordinary. The 7-day average is the number that tells you anything.${cycleNote}${junkNote}`;
 }
 
 function renderTrends(){
@@ -1997,28 +1999,84 @@ function renderPatterns(){
   $('#patterns').innerHTML = out.length ? out.map(([b,t]) => `<div class="pattern"><b>${b}</b><span>${t}</span></div>`).join('') : `<p class="muted small">No strong patterns yet. Your days are fairly even across sleep, training, and weekdays.</p>`;
 }
 
-/* ---------- encouragement ---------- */
-let wordIdx = 0;
+/* ---------- "Need a word?" tags ---------- */
 function renderChips(){
   $('#chips').innerHTML = TAGS.map(f => `<button type="button" class="chip ${formTags.includes(f)?'on':''}" data-f="${esc(f)}" aria-pressed="${formTags.includes(f)}">${esc(f)}</button>`).join('');
 }
 function toggleTag(f){
   formTags = formTags.includes(f) ? formTags.filter(x => x !== f) : [...formTags, f];
-  wordIdx = Math.floor(Math.random()*4);
   renderChips(); renderWord();
 }
-function zonePool(){
-  const m = currentModel();
-  if (!m) return ZONE_WORDS.steady;
-  const e = SCORED[todayStr()];
-  const zone = e ? zoneOf(readiness(e), m.base) : m.forecast(todayStr()).zone;
-  return ZONE_WORDS[zone];
-}
+// The tags no longer bring up a saying. The one thing kept: a crisis line when "Depressed" is picked.
 function renderWord(){
-  if (!formTags.length){ const pool = zonePool(); $('#word').innerHTML = `<div class="word">${esc(pool[wordIdx % pool.length])}</div>`; return; }
-  let html = formTags.map((t,i) => { const pool = FEELINGS[t]; return `<div class="word"><span class="wlabel">${esc(t)}</span>${esc(pool[(wordIdx+i) % pool.length])}</div>`; }).join('');
-  if (formTags.includes('Depressed')) html += `<p class="muted small" style="margin-top:10px">If it ever feels like too much, you can call or text 988 any time, day or night.</p>`;
-  $('#word').innerHTML = html;
+  $('#word').innerHTML = formTags.includes('Depressed') ? `<p class="muted small" style="margin-top:4px">If it ever feels like too much, you can call or text 988 any time, day or night.</p>` : '';
+}
+
+/* ---------- what to expect (Daily Check-in, for the date in the Date field) ---------- */
+// Uses only days before the chosen date, so a past date shows what was expected going into it.
+const EXPECT_WORDS = { energy:'energy', mood:'mood', motivation:'motivation', sleepQuality:'sleep quality', stress:'stress', appetite:'appetite' };
+const SUPPORT = {
+  strong: [
+    'Use it on something that matters to you, and leave a little in the tank for later in the week.',
+    'You built this with the days before it. Enjoy it.',
+    'A good day to tackle the thing you\'ve been putting off.'
+  ],
+  steady: [
+    'Nothing has to be heroic today. Doing the plan is the win.',
+    'Ordinary days done well are where progress actually comes from.',
+    'Pick one or two real priorities and let the rest be maintenance.'
+  ],
+  gentle: [
+    'If it feels heavier, that\'s the forecast talking, not a verdict on you. One must-do counts as a full win.',
+    'Going easier today is a choice made with good information. That\'s discipline, not slacking.',
+    'Lower the bar on purpose and be kind to yourself. This passes.'
+  ]
+};
+function expectationFor(d){
+  const prev = Object.keys(SCORED).filter(x => x < d).sort().pop();
+  const model = prev ? buildModel(prev) : null;
+  if (!model) return null;
+  const f = model.forecast(d);
+  const c = cycleInfo(d);
+  // how each rating usually runs in this phase vs. overall, from days before this one
+  const shifts = [];
+  if (c) RATINGS.forEach(k => { const r = phaseShift(k, c.phase, d); if (r.n >= 3 && Math.abs(r.shift) >= 0.25) shifts.push({ k, v:r.shift }); });
+  shifts.sort((a,b) => Math.abs(b.v) - Math.abs(a.v));
+  // tags you log on at least 40% of the days in this phase (3+ days)
+  let tag = null;
+  if (c){
+    const inPh = Object.values(DAY).filter(x => x.date < d && (ci => ci && ci.phase === c.phase)(cycleInfo(x.date)));
+    if (inPh.length >= 4){
+      const cnt = {}; inPh.forEach(x => x.tags.forEach(t => { if (!POSITIVE_TAGS.includes(t)) cnt[t] = (cnt[t]||0) + 1; }));
+      const top = Object.entries(cnt).filter(([,n]) => n >= 3 && n/inPh.length >= 0.4).sort((a,b) => b[1]-a[1])[0];
+      if (top) tag = top[0].toLowerCase();
+    }
+  }
+  return { f, c, model, shifts: shifts.slice(0,2), tag };
+}
+function renderExpect(){
+  const d = $('#f-date').value || todayStr();
+  const box = $('#expect');
+  const x = expectationFor(d);
+  if (!x){ box.hidden = true; return; }
+  const { f, c, model, shifts, tag } = x;
+  const rel = f.score - model.base;
+  const level = rel >= 4 ? 'a little above your usual' : rel <= -6 ? 'below your usual' : rel <= -3 ? 'a touch below your usual' : 'close to your usual';
+  const phaseTxt = c ? `Cycle day ${c.day}${c.projected ? ' (est.)' : ''}, ${c.phase === 'ovulatory' ? 'around ovulation' : c.phase === 'menstrual' ? 'period' : PHASE_NAMES[c.phase].toLowerCase() + ' phase'}` : '';
+  const parts = shifts.map(s => s.k === 'stress' ? (s.v > 0 ? 'stress running higher' : 'stress running lower')
+    : s.k === 'appetite' ? (s.v > 0 ? 'a bigger appetite' : 'a smaller appetite')
+    : `${s.v > 0 ? 'higher' : 'lower'} ${EXPECT_WORDS[s.k]}`);
+  const joinAnd = a => a.length > 1 ? `${a.slice(0,-1).join(', ')} and ${a[a.length-1]}` : a[0];
+  let s1 = `${phaseTxt ? phaseTxt + ': ' : ''}days like this usually land ${level} (about ${f.score} vs. ${Math.round(model.base)})`;
+  if (parts.length) s1 += `, often with ${joinAnd(parts)}`;
+  if (tag) s1 += `${parts.length ? ',' : ''} and ${tag} shows up a lot`;
+  s1 += '.';
+  const pool = SUPPORT[f.zone];
+  const s2 = pool[hash(d) % pool.length];
+  const isToday = d === todayStr(), past = d < todayStr();
+  box.className = `expect z-${f.zone}`;
+  box.innerHTML = `<div class="tag">What to expect · ${isToday ? 'Today' : fmtShort(d)}${past ? ' (from the days before it)' : ''}</div><p>${esc(s1)}</p><p>${esc(s2)}</p>`;
+  box.hidden = false;
 }
 
 /* ---------- sample data ---------- */
@@ -2087,6 +2145,7 @@ function importCSV(text){
   const lines = text.split(/\r?\n/).filter(l => l.trim());
   const head = parseCSVLine(lines[0]).map(h => h.toLowerCase().replace(/[^a-z]/g, ''));
   const find = (...names) => head.findIndex(h => names.includes(h));
+  if (head.some(h => /^exercise|^setorder$|^reps$/.test(h))) throw new Error('This looks like a workout log, not check-ins. Strong exports are recognized by their Exercise Name and Set Order columns.');
   const ix = { date:find('date','day'), time:find('time'), sleepHours:find('sleephours','sleep','hoursslept','sleephrs'), sleepQuality:find('sleepquality'),
     energy:find('energy'), mood:find('mood'), motivation:find('motivation'), stress:find('stress'), training:find('training','workout','load'), note:find('note','notes'), period:find('period','periodstart','periodstarted'), tags:find('tags','tag','symptoms','symptom'), weight:find('weight','weightlb','weightkg','bodyweight'),
     activity:find('activity'), actMin:find('activityminutes','activityduration','duration','minutes'), actDist:find('distance','distancemi','distancekm'), actHR:find('avgheartrate','averageheartrate','avghr','heartrate') };
@@ -2128,7 +2187,12 @@ function renderAll(){
   $('#dataCount').textContent = state.logs.length ? `${state.logs.length} ${state.logs.length === 1 ? 'entry' : 'entries'} across ${nDays} ${nDays === 1 ? 'day' : 'days'}${state.periods.length ? `, ${state.periods.length} period ${state.periods.length === 1 ? 'start' : 'starts'}` : ''}. Export regularly; this browser is the only copy.` : 'Nothing logged yet.';
   if ((state.nights||[]).length){ const ns = state.nights; $('#dataCount').textContent += ` ${ns.length} tracked nights (${fmtShort(ns[0].day)} – ${fmtShort(ns[ns.length-1].day)}, ${parse(ns[ns.length-1].day).getFullYear()}).`; }
   if (state.workouts.length){ const ds = state.workouts.map(w => w.date).sort(); $('#dataCount').textContent += ` ${state.workouts.length} Strong workouts (${fmtShort(ds[0])}, ${parse(ds[0]).getFullYear()} – ${fmtShort(ds[ds.length-1])}, ${parse(ds[ds.length-1]).getFullYear()}).`; }
-  $('#sampleBtn2').hidden = state.logs.length > 0 && !state.sample;   // never offer to overwrite real data
+  $('#sampleBtn2').hidden = state.logs.length > 0 && !state.sample;
+  $('#junkBox').hidden = !JUNK.length;
+  if (JUNK.length){
+    const ds = [...new Set(state.logs.filter(l => JUNK.includes(l.id)).map(l => l.date))].sort();
+    $('#junkText').textContent = `${JUNK.length.toLocaleString()} entries look like workout sets that were imported as check-ins (${fmtShort(ds[0])}, ${parse(ds[0]).getFullYear()} – ${fmtShort(ds[ds.length-1])}, ${parse(ds[ds.length-1]).getFullYear()}). They have a weight and nothing else. They're already left out of your trends and forecast; removing them just clears them out of storage. Your own check-ins aren't affected. Export a backup first if you want a copy.`;
+  }   // never offer to overwrite real data
   renderForecast(); renderPatterns(); renderWord(); renderEntries();
   if (page === 'trends') renderTrends(); else renderWeight();
 }
@@ -2204,12 +2268,18 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // lifting view controls (Trends)
   $('#trendMetric').addEventListener('click', e => { const b = e.target.closest('button[data-m]'); if (!b) return; trendMetric = b.dataset.m; renderChart(currentModel()); });
+  $('#trendRange').addEventListener('change', e => { state.settings.trendRange = e.target.value; save(); renderChart(currentModel()); });
   $('#sleepRange').addEventListener('click', e => { const b = e.target.closest('button[data-r]'); if (!b) return; state.settings.sleepRange = b.dataset.r; save(); renderSleep(); });
   $('#liftRange').addEventListener('click', e => { const b = e.target.closest('button[data-r]'); if (!b) return; state.settings.liftRange = b.dataset.r; save(); renderLifting(); });
   $('#liftGrid').addEventListener('change', e => { const sel = e.target.closest('select[data-slot]'); if (!sel) return; state.settings.liftSlots[sel.dataset.slot] = sel.value; save(); renderLifting(); });
 
   // encouragement + data
-  $('#anotherWord').addEventListener('click', () => { wordIdx++; renderWord(); });
+  $('#junkBtn').addEventListener('click', () => {
+    if (!JUNK.length) return;
+    if (!confirm(`Remove ${JUNK.length.toLocaleString()} imported workout-set entries? This can't be undone, except by re-importing a backup.`)) return;
+    const drop = new Set(JUNK); state.logs = state.logs.filter(l => !drop.has(l.id)); save(); selected = null; resetForm(todayStr()); renderAll();
+    alert(`Removed ${drop.size.toLocaleString()} entries.`);
+  });
   $('#loadSample').addEventListener('click', loadSample);
   $('#sampleBtn2').addEventListener('click', loadSample);
   $('#clearSample').addEventListener('click', () => { state.logs = []; state.plans = {}; state.periods = []; state.sample = false; save(); selected = null; resetForm(todayStr()); renderAll(); });
@@ -2243,9 +2313,10 @@ document.addEventListener('DOMContentLoaded', () => {
           const incoming = cleanState(s);   // converts 1–10 ratings when the file says scale:10
           if (state.sample){ state.logs = []; state.plans = {}; state.periods = []; state.sample = false; }
           // merge: add entries you don't already have; never overwrite or remove existing ones
-          const have = new Set(state.logs.map(logSig));
+          const have = new Set(state.logs.map(logSig)), ids = new Set(state.logs.map(l => l.id));
           let added = 0, skipped = 0;
-          incoming.logs.forEach(l => { const sig = logSig(l); if (have.has(sig)) skipped++; else { have.add(sig); state.logs.push({ ...l, id: newId() }); added++; } });
+          // keep each entry's original id unless it clashes (the id records when it was first saved)
+          incoming.logs.forEach(l => { const sig = logSig(l); if (have.has(sig)) skipped++; else { have.add(sig); const id = ids.has(l.id) ? newId() : l.id; ids.add(id); state.logs.push({ ...l, id }); added++; } });
           state.periods = [...new Set([...state.periods, ...incoming.periods])].sort();
           const wk = new Map(state.workouts.map(w => [w.key, w])); incoming.workouts.forEach(w => wk.set(w.key, w)); state.workouts = [...wk.values()];
           if (incoming.nights.length) mergeNights(incoming.nights);
@@ -2253,8 +2324,8 @@ document.addEventListener('DOMContentLoaded', () => {
           msgs.push(`Backup: added ${added} ${added === 1 ? 'entry' : 'entries'}.${skipped ? ` Skipped ${skipped} you already had.` : ''}`);
         } else {
           if (state.sample){ state.logs = []; state.periods = []; state.plans = {}; state.sample = false; }
-          const first = text.split(/\r?\n/, 1)[0];
-          if (/Exercise Name/i.test(first) && /Set Order/i.test(first)){
+          const first = (text.replace(/^\uFEFF/, '').split(/\r?\n/).find(l => l.trim()) || '');
+          if (/exercise/i.test(first) && /set order|\bset\b|reps/i.test(first)){
             const r = importStrong(text);
             msgs.push(`Strong: ${r.added} new ${r.added === 1 ? 'workout' : 'workouts'}${r.updated ? `, ${r.updated} updated` : ''}. ${r.total} workouts in total.`);
           } else {
